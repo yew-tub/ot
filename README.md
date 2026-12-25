@@ -119,10 +119,10 @@ Go to **Settings → Secrets and variables → Actions** and add:
 | `BACKFILL` | `true` | Set to `false` for live-only mode (limited to `LIVE_DEPTH` pages) |
 | `BACKFILL_DEPTH` | `21` | Max pages to scan in backfill mode (50 for manual rescans) |
 | `LIVE_DEPTH` | `2` | Max pages to scan when `BACKFILL=false` |
-| `MAX_COMMENT_COST` | `5` | Skip posts whose `commentCost` exceeds this many mcredits |
+| `MAX_COMMENT_COST` | `14` | Skip posts whose `commentCost` exceeds this many mcredits |
 | `REPLY_TO_COMMENTS` | `true` | Set to `false` to disable replies to comments with YouTube links |
 | `COMMENT_SCAN_DEPTH` | `3` | Pages of the recent-comments feed to scan for YouTube links |
-| `MAX_REPLY_COST` | `10` | Max mcredits to spend on one reply to a comment |
+| `MAX_REPLY_COST` | `21` | Max mcredits to spend on one reply to a comment |
 | `LOW_BALANCE_NOTICE_THRESHOLD` | `210` | Add the community-support notice to Stacker.News comments while the Stacker.News credits balance is below this value |
 | `MIN_POST_AGE_MIN` | `30` | Skip posts younger than this many minutes (`0` disables) |
 | `MAX_POST_AGE_MIN` | `360` | Skip posts older than this many minutes (`0` disables) |
@@ -399,7 +399,7 @@ Key constants in `bot.js` (`CONFIG` object):
 | `COMMENT_LIMIT` | 3 | Max comments per run |
 | `COMMENT_DELAY` | 21000 | Delay between comments (ms) |
 | `MAX_CONSECUTIVE_MISSES` | 500 | Stop after this many non-YouTube posts |
-| `MAX_COMMENT_COST` | 5 | Max `commentCost` willing to pay, in mcredits |
+| `MAX_COMMENT_COST` | 14 | Max `commentCost` willing to pay, in mcredits |
 | `MIN_POST_AGE_MIN` | 30 | Minimum post age to comment (minutes) |
 | `MAX_POST_AGE_MIN` | 360 | Maximum post age to comment (minutes) |
 | `MIN_STACKED_VALUE` | 123 | Minimum `sats + credits - boost - commentCost` |

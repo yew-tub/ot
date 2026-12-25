@@ -23,7 +23,7 @@ const CONFIG = {
   // Replies are posted on Stacker.News only; no Nostr note is published.
   REPLY_TO_COMMENTS: process.env.REPLY_TO_COMMENTS !== 'false',
   COMMENT_SCAN_DEPTH: parseInt(process.env.COMMENT_SCAN_DEPTH || '3', 10),
-  MAX_REPLY_COST: parseInt(process.env.MAX_REPLY_COST || '10', 10),
+  MAX_REPLY_COST: parseInt(process.env.MAX_REPLY_COST || '21', 10),
   NOSTR_NOTE_TEMPLATE: '{nprofileLink} posted "{title}"\n\n{thumbnail}\n\nWatch the {videoLabel} {stackerLink}\n\n#stackernews #watch #privacy #video',
   SCAN_LIMIT: 50,
   COMMENT_LIMIT: 3,
@@ -39,7 +39,7 @@ const CONFIG = {
   // zap rate is flat (~10-14%) across every commentCost band, so an expensive
   // post is not more likely to be zapped — it just costs more. Net result by
   // band was +701 (cost 1-2), +700 (3-5), -623 (6-10), -652 (11+).
-  MAX_COMMENT_COST: parseInt(process.env.MAX_COMMENT_COST || '5', 10),
+  MAX_COMMENT_COST: parseInt(process.env.MAX_COMMENT_COST || '14', 10),
   // Zaps land while a post is in its engagement window; older posts keep their
   // stacked value but stop attracting attention. 0 or null disables a bound.
   MIN_POST_AGE_MIN: parseInt(process.env.MIN_POST_AGE_MIN || '30', 10),

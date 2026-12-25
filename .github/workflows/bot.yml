@@ -59,7 +59,7 @@ jobs:
         BACKFILL: ${{ inputs.rescan == 'true' && 'true' || 'false' }}
         BACKFILL_DEPTH: ${{ inputs.rescan == 'true' && '50' || '2' }}
         LIVE_DEPTH: '2'
-        MAX_COMMENT_COST: '5'
+        MAX_COMMENT_COST: '14'
         MIN_POST_AGE_MIN: '30'
         MAX_POST_AGE_MIN: '360'
         # Causal track records for authors/subs. A "dead" verdict decays and
