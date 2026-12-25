@@ -67,6 +67,7 @@ A bot that monitors [Stacker.News](https://stacker.news/r/YewTuBot) for YouTube 
 - **Nostr Thumbnails** — Uploads the video thumbnail to a Blossom server and embeds it in the note, which makes the note far more inviting to zap
 - **Cheap Gate Ordering** — All profitability gates run before any network work, so rejected posts cost nothing
 - **Wallet Guard** — Skips the entire run if mcredits balance is 0
+- **Low-Balance Notice** — When the Stacker.News credits balance is below `LOW_BALANCE_NOTICE_THRESHOLD` (default 210), each new Stacker.News comment ends with a short community-support line asking readers to zap it or send sats to yewtubot@coinos.io. The notice stops on new comments once the balance is back above the threshold. Nostr notes never include it
 - **Consecutive Miss Limit** — Stops scanning after 500 posts without YouTube content
 - **Rate Limiting** — Configurable comment delay (21s) and rate-limit pause (2s) between pages
 - **State Persistence** — Tracks processed and commented post IDs in `.bot-state.json` across runs
@@ -118,6 +119,7 @@ Go to **Settings → Secrets and variables → Actions** and add:
 | `BACKFILL_DEPTH` | `21` | Max pages to scan in backfill mode (50 for manual rescans) |
 | `LIVE_DEPTH` | `2` | Max pages to scan when `BACKFILL=false` |
 | `MAX_COMMENT_COST` | `5` | Skip posts whose `commentCost` exceeds this many mcredits |
+| `LOW_BALANCE_NOTICE_THRESHOLD` | `210` | Add the community-support notice to Stacker.News comments while the Stacker.News credits balance is below this value |
 | `MIN_POST_AGE_MIN` | `30` | Skip posts younger than this many minutes (`0` disables) |
 | `MAX_POST_AGE_MIN` | `360` | Skip posts older than this many minutes (`0` disables) |
 | `TARGET_STATS_ENABLED` | `true` | Enable causal author/sub track records |

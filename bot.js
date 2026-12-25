@@ -25,6 +25,11 @@ const CONFIG = {
   COMMENT_DELAY: 21000,
   MAX_CONSECUTIVE_MISSES: 500,
   MIN_STACKED_VALUE: 123,
+  // Community-support notice. Appended to Stacker.News comments only (never
+  // to Nostr notes) while the Stacker.News credits balance is below this
+  // threshold. New comments stop carrying it once the balance recovers.
+  LOW_BALANCE_NOTICE_THRESHOLD: parseInt(process.env.LOW_BALANCE_NOTICE_THRESHOLD || '210', 10),
+  LOW_BALANCE_NOTICE_TEMPLATE: '\n\n---\n<sup>YewTuBot is a community-supported bot. If you find it useful, zap this comment or send sats to [yewtubot@coinos.io](https://coinos.io/pay/yewtubot)</sup>',
   // Profit gates. Measured over 689 organic comments (self-zaps excluded):
   // zap rate is flat (~10-14%) across every commentCost band, so an expensive
   // post is not more likely to be zapped — it just costs more. Net result by
@@ -1541,6 +1546,14 @@ class StackerNewsBot {
           return `- ${label}: ${v.invidiousUrl}`;
         });
         commentText = CONFIG.COMMENT_TEMPLATE_MULTI.replace('{videoLinks}', lines.join('\n'));
+      }
+
+      // Low-balance notice: Stacker.News comment only, so the Nostr note
+      // (built separately) never contains it.
+      const balanceAfterComment = this.creditBalance - cost;
+      if (balanceAfterComment < CONFIG.LOW_BALANCE_NOTICE_THRESHOLD) {
+        commentText += CONFIG.LOW_BALANCE_NOTICE_TEMPLATE;
+        Logger.info(`📢 Low credits balance (${balanceAfterComment} < ${CONFIG.LOW_BALANCE_NOTICE_THRESHOLD}) — adding community support notice`);
       }
 
       Logger.info(`🔄 Processing ${invidiousLinks.length} YouTube link(s) in post ${post.id}`, {
