@@ -56,6 +56,7 @@ A bot that monitors [Stacker.News](https://stacker.news/r/YewTuBot) for YouTube 
 - **Invidious Rotation** — Converts each URL to a random Invidious instance from a configurable list
 - **Session-Based Auth** — Authenticates to Stacker.News via pre-fetched session cookies (see `get-session.js`)
 - **Comment Cost Awareness** — Checks `commentCost` against mcredits wallet balance before posting; skips comments that would exceed balance
+- **Comment Replies** — Also scans the recent-comments feed and replies with an Invidious link when a comment contains a YouTube link. Replies use the same comment templates, obey the same age window, author gate and balance gates, cost at most `MAX_REPLY_COST`, and are posted on Stacker.News only (no Nostr note)
 - **Existing Comment Detection** — Checks the API for existing bot comments before posting, avoids duplicates
 - **Nostr Notes** — Publishes a Nostr note for each commented post, linking back to the specific comment on SN; resolves user npub from `nostrAuthPubkey` when available
 - **Cursor Pagination** — Fetches posts page-by-page (newest-first) until the comment limit is reached or posts are exhausted
@@ -119,6 +120,9 @@ Go to **Settings → Secrets and variables → Actions** and add:
 | `BACKFILL_DEPTH` | `21` | Max pages to scan in backfill mode (50 for manual rescans) |
 | `LIVE_DEPTH` | `2` | Max pages to scan when `BACKFILL=false` |
 | `MAX_COMMENT_COST` | `5` | Skip posts whose `commentCost` exceeds this many mcredits |
+| `REPLY_TO_COMMENTS` | `true` | Set to `false` to disable replies to comments with YouTube links |
+| `COMMENT_SCAN_DEPTH` | `3` | Pages of the recent-comments feed to scan for YouTube links |
+| `MAX_REPLY_COST` | `10` | Max mcredits to spend on one reply to a comment |
 | `LOW_BALANCE_NOTICE_THRESHOLD` | `210` | Add the community-support notice to Stacker.News comments while the Stacker.News credits balance is below this value |
 | `MIN_POST_AGE_MIN` | `30` | Skip posts younger than this many minutes (`0` disables) |
 | `MAX_POST_AGE_MIN` | `360` | Skip posts older than this many minutes (`0` disables) |

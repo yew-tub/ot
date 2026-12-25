@@ -19,6 +19,11 @@ const CONFIG = {
   STACKER_NEWS_BASE: 'https://stacker.news',
   COMMENT_TEMPLATE: '🔗 Privacy-friendly: {link}',
   COMMENT_TEMPLATE_MULTI: '🔗 Privacy-friendly video links:\n{videoLinks}',
+  // Reply to recent comments that contain YouTube links (same templates).
+  // Replies are posted on Stacker.News only; no Nostr note is published.
+  REPLY_TO_COMMENTS: process.env.REPLY_TO_COMMENTS !== 'false',
+  COMMENT_SCAN_DEPTH: parseInt(process.env.COMMENT_SCAN_DEPTH || '3', 10),
+  MAX_REPLY_COST: parseInt(process.env.MAX_REPLY_COST || '10', 10),
   NOSTR_NOTE_TEMPLATE: '{nprofileLink} posted "{title}"\n\n{thumbnail}\n\nWatch the {videoLabel} {stackerLink}\n\n#stackernews #watch #privacy #video',
   SCAN_LIMIT: 50,
   COMMENT_LIMIT: 3,
@@ -160,6 +165,33 @@ const QUERIES = {
     }
   `,
 
+  // Recent comments feed — used to find comments that contain YouTube links
+  RECENT_COMMENTS: `
+    query recentComments($limit: Limit!, $cursor: String) {
+      items(limit: $limit, cursor: $cursor, sort: "new", type: "comments") {
+        items {
+          id
+          parentId
+          text
+          url
+          createdAt
+          sats
+          credits
+          boost
+          commentCost
+          user { name }
+          comments {
+            comments {
+              id
+              user { name }
+            }
+          }
+        }
+        cursor
+      }
+    }
+  `,
+
   // Wallet balance query
   ME_WALLET: `
     {
@@ -279,6 +311,7 @@ class StackerNewsBot {
     this.nostrPool = new SimplePool();
     this.processedPosts = new Set();
     this.commentedPosts = new Set();
+    this.repliedComments = new Set();
     this.isRunning = false;
     this.workingQuery = null;
     this.sessionCookies = null;
@@ -326,6 +359,7 @@ class StackerNewsBot {
       const state = JSON.parse(stateData);
       this.processedPosts = new Set(state.processedPosts || []);
       this.commentedPosts = new Set(state.commentedPosts || []);
+      this.repliedComments = new Set(state.repliedComments || []);
       this.workingQuery = state.workingQuery || null;
       this.authorStats = state.authorStats || {};
       this.subStats = state.subStats || {};
@@ -341,6 +375,7 @@ class StackerNewsBot {
         const wasCommented = this.commentedPosts.size;
         this.processedPosts.clear();
         this.commentedPosts.clear();
+        this.repliedComments.clear();
         Logger.info(`🧹 RESCAN=true — cleared state (was ${wasProcessed} processed, ${wasCommented} commented)`);
       }
       
@@ -363,6 +398,7 @@ class StackerNewsBot {
     const state = {
       processedPosts: Array.from(this.processedPosts),
       commentedPosts: Array.from(this.commentedPosts),
+      repliedComments: Array.from(this.repliedComments),
       workingQuery: this.workingQuery,
       authorStats: this.authorStats,
       subStats: this.subStats,
@@ -1609,6 +1645,126 @@ class StackerNewsBot {
     }
   }
 
+  // Reply to a comment that contains a YouTube link. Same comment templates
+  // as posts, but no Nostr note. Returns true when a reply was posted.
+  async replyToCommentIfYouTube(comment) {
+    const id = comment.id;
+    if (!id || this.repliedComments.has(id)) return false;
+    // Never reply to the bot itself (and never to its own replies).
+    if (comment.user?.name === BOT_USERNAME) return false;
+
+    const content = `${comment.text || ''} ${comment.url || ''}`;
+    const allVideos = this.extractAllYouTubeIds(content);
+    if (allVideos.length === 0) return false;
+
+    // Already answered by the bot? (loaded with the comment)
+    if (comment.comments?.comments?.some(c => c.user?.name === BOT_USERNAME)) {
+      this.repliedComments.add(id);
+      return false;
+    }
+
+    const ageMin = Math.round((Date.now() - new Date(comment.createdAt).getTime()) / 60000);
+    if (CONFIG.MIN_POST_AGE_MIN > 0 && ageMin < CONFIG.MIN_POST_AGE_MIN) return false;
+    if (CONFIG.MAX_POST_AGE_MIN > 0 && ageMin > CONFIG.MAX_POST_AGE_MIN) return false;
+
+    // Author gate (comments have no sub)
+    if (CONFIG.TARGET_STATS_ENABLED) {
+      const verdict = this.targetVerdict('author', comment.user?.name);
+      if (verdict === 'dead') {
+        Logger.info(`⏭️  Skipping comment ${id}: dead author (${this.describeTarget('author', comment.user?.name)})`);
+        return false;
+      }
+    }
+
+    // Cost gates
+    const cost = comment.commentCost || 0;
+    if (cost > CONFIG.MAX_REPLY_COST) {
+      Logger.info(`⏭️  Skipping comment ${id}: reply costs ${cost} mcredits, above MAX_REPLY_COST ${CONFIG.MAX_REPLY_COST}`);
+      return false;
+    }
+    if (cost > this.creditBalance) {
+      Logger.info(`⏭️  Skipping comment ${id}: reply costs ${cost} mcredits but balance is ${this.creditBalance}`);
+      return false;
+    }
+
+    try {
+      const invidiousLinks = [];
+      for (const video of allVideos) {
+        const invidiousUrl = this.convertToInvidious(video.url, video.id);
+        const title = await this.fetchVideoTitle(video.id);
+        invidiousLinks.push({ ...video, invidiousUrl, title });
+      }
+
+      let commentText;
+      if (invidiousLinks.length === 1) {
+        commentText = CONFIG.COMMENT_TEMPLATE.replace('{link}', invidiousLinks[0].invidiousUrl);
+      } else {
+        const lines = invidiousLinks.map(v => {
+          const label = v.title ? `"${v.title}"` : v.invidiousUrl;
+          return `- ${label}: ${v.invidiousUrl}`;
+        });
+        commentText = CONFIG.COMMENT_TEMPLATE_MULTI.replace('{videoLinks}', lines.join('\n'));
+      }
+
+      const balanceAfterComment = this.creditBalance - cost;
+      if (balanceAfterComment < CONFIG.LOW_BALANCE_NOTICE_THRESHOLD) {
+        commentText += CONFIG.LOW_BALANCE_NOTICE_TEMPLATE;
+        Logger.info(`📢 Low credits balance (${balanceAfterComment} < ${CONFIG.LOW_BALANCE_NOTICE_THRESHOLD}) — adding community support notice`);
+      }
+
+      Logger.info(`💬 Replying to comment ${id} by @${comment.user?.name || '?'} on post ${comment.parentId}`, {
+        videoIds: allVideos.map(v => v.id),
+        cost
+      });
+      const reply = await this.postComment(id, commentText);
+      this.creditBalance -= cost;
+      this.repliedComments.add(id);
+      this.queueSettle(reply?.id, comment, cost);
+      Logger.info(`✅ Replied to comment ${id}`, { replyId: reply?.id });
+      return true;
+    } catch (error) {
+      Logger.error(`❌ Failed to reply to comment ${id}`, { error: error.message });
+      return false;
+    }
+  }
+
+  // Scan the recent-comments feed for YouTube links within the age window.
+  async scanCommentsForYouTubeLinks(limit) {
+    if (limit <= 0) return { replied: 0 };
+    Logger.info('💬 Scanning recent comments for YouTube links');
+    let replied = 0;
+    let pages = 0;
+    let cursor = null;
+    let scanned = 0;
+
+    while (replied < limit && pages < CONFIG.COMMENT_SCAN_DEPTH) {
+      const vars = { limit: CONFIG.SCAN_LIMIT };
+      if (cursor) vars.cursor = cursor;
+      const response = await this.makeGraphQLRequest(QUERIES.RECENT_COMMENTS, vars);
+      const comments = response?.items?.items?.filter(c => c && c.id) || [];
+      if (comments.length === 0) break;
+      cursor = response.items.cursor;
+      pages++;
+      scanned += comments.length;
+
+      for (const comment of comments) {
+        if (replied >= limit) break;
+        // The feed is mostly newest-first but can contain older strays, so
+        // skip out-of-window comments instead of stopping the scan.
+        if (await this.replyToCommentIfYouTube(comment)) {
+          replied++;
+          if (replied < limit) await this.sleep(CONFIG.COMMENT_DELAY);
+        }
+      }
+
+      if (replied >= limit || !cursor) break;
+      await this.sleep(CONFIG.RATE_LIMIT_DELAY);
+    }
+
+    Logger.info(`💬 Comment scan done: ${scanned} scanned, ${replied} replied`, { pages });
+    return { replied };
+  }
+
   async run() {
     if (this.isRunning) {
       Logger.warn('Bot is already running');
@@ -1796,6 +1952,14 @@ class StackerNewsBot {
         await this.sleep(CONFIG.RATE_LIMIT_DELAY);
       }
       
+      // Reply to recent comments that contain YouTube links, using whatever
+      // comment budget is left after the post scan.
+      if (CONFIG.REPLY_TO_COMMENTS && commentedCount < CONFIG.COMMENT_LIMIT) {
+        const { replied } = await this.scanCommentsForYouTubeLinks(CONFIG.COMMENT_LIMIT - commentedCount);
+        commentedCount += replied;
+        youtubeLinksFound += replied;
+      }
+
       Logger.step(5, 7, 'Archiving records and generating summary');
       
       // Mirror to the private gist archive (backup + human-readable history).
